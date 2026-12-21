@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$remote_ref" == "refs/heads/main" || "$remote_ref" == "refs/heads/master" ]]; then
+    echo "ERROR: Direct push to $remote_ref is strictly blocked by git-branching-protection policy."
+    echo "Push to feat/<name> or dev and promote via Pull Request: feat/* -> dev -> staging -> main."
+    exit 1
+  fi
+done
+
+exit 0
