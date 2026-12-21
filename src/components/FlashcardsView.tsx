@@ -1,19 +1,44 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Layers, RotateCw, Shuffle, Tag } from 'lucide-react';
-import { FLASHCARDS } from '../data/flashcards';
+import { useLanguage } from '../context/LanguageContext';
+import { useLocalizedFlashcards } from '../data/localized';
+import { buildUrl } from '../utils/router';
 import { MathText } from './MathText';
 
 interface FlashcardsViewProps {
   masteredIds: string[];
   onToggleMastered: (id: string) => void;
+  initialSection?: string;
+  onSectionRoute?: (section?: string) => void;
 }
 
-export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onToggleMastered }) => {
-  const [section, setSection] = useState<'all' | 'math' | 'gs'>('all');
+export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
+  masteredIds,
+  onToggleMastered,
+  initialSection,
+  onSectionRoute
+}) => {
+  const { t } = useLanguage();
+  const FLASHCARDS = useLocalizedFlashcards();
+
+  const [section, setSection] = useState<'all' | 'math' | 'gs'>(() => {
+    if (initialSection === 'gs') return 'gs';
+    if (initialSection === 'subject') return 'math';
+    return 'all';
+  });
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (!initialSection) return;
+    if (initialSection === 'gs') setSection('gs');
+    else if (initialSection === 'subject') setSection('math');
+    else if (initialSection === 'all') setSection('all');
+    setIndex(0);
+    setFlipped(false);
+  }, [initialSection]);
 
   const deck = useMemo(() => {
     let list = FLASHCARDS.filter((c) => {
@@ -26,10 +51,13 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
       list = [...list].sort((a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999));
     }
     return list;
-  }, [section, onlyUnmastered, masteredIds, shuffledOrder]);
+  }, [FLASHCARDS, section, onlyUnmastered, masteredIds, shuffledOrder]);
 
   const safeIndex = deck.length > 0 ? Math.min(index, deck.length - 1) : 0;
   const current = deck[safeIndex];
+
+  const subjectCount = FLASHCARDS.filter((c) => c.section === 'math').length;
+  const gsCount = FLASHCARDS.filter((c) => c.section === 'gs').length;
 
   const handleShuffle = () => {
     const ids = FLASHCARDS.map((c) => c.id);
@@ -42,6 +70,12 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
     setFlipped(false);
   };
 
+  const sectionTabs: Array<{ id: 'all' | 'math' | 'gs'; route: string; label: string }> = [
+    { id: 'all', route: 'all', label: t(`सभी (${FLASHCARDS.length})`, `All (${FLASHCARDS.length})`) },
+    { id: 'math', route: 'subject', label: t(`मुख्य विषय (${subjectCount})`, `Core Subject (${subjectCount})`) },
+    { id: 'gs', route: 'gs', label: t(`सामान्य ज्ञान 2026 (${gsCount})`, `General Studies 2026 (${gsCount})`) }
+  ];
+
   return (
     <div className="space-y-5">
       <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
@@ -49,37 +83,45 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
               <Layers className="w-5 h-5 text-indigo-600" />
-              <span>उच्च-भार सूत्र एवं 2026 GK फ्लैशकार्ड्स ({FLASHCARDS.length} मास्टर कार्ड्स)</span>
+              <span>
+                {t(
+                  `उच्च-भार सूत्र एवं 2026 GK फ्लैशकार्ड्स (${FLASHCARDS.length} मास्टर कार्ड्स)`,
+                  `High-Yield Formulas & 2026 GK Flashcards (${FLASHCARDS.length} Master Cards)`
+                )}
+              </span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              कार्ड पर क्लिक कर उत्तर व Hinglish Trap Note देखें — परीक्षा से पहले अंतिम 48 घंटे में सबसे तेज़ दोहराव।
+              {t(
+                'कार्ड पर क्लिक कर उत्तर व Hinglish Trap Note देखें — परीक्षा से पहले अंतिम 48 घंटे में सबसे तेज़ दोहराव।',
+                'Click any card to flip and view the answer & Trap Note — fastest revision in the final hours.'
+              )}
             </p>
           </div>
           <div className="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl shrink-0">
-            याद हो गए: {masteredIds.length} / {FLASHCARDS.length}
+            {t(`याद हो गए: ${masteredIds.length} / ${FLASHCARDS.length}`, `Mastered: ${masteredIds.length} / ${FLASHCARDS.length}`)}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: 'all', label: `सभी (${FLASHCARDS.length})` },
-              { id: 'math', label: 'सामाजिक विज्ञान सूत्र (40)' },
-              { id: 'gs', label: 'सामान्य ज्ञान 2026 (16)' }
-            ].map((t) => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  setSection(t.id as 'all' | 'math' | 'gs');
+            {sectionTabs.map((tb) => (
+              <a
+                key={tb.id}
+                href={buildUrl('cards', tb.route)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+                  e.preventDefault();
+                  setSection(tb.id);
                   setIndex(0);
                   setFlipped(false);
+                  onSectionRoute?.(tb.route);
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                  section === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+                  section === tb.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {t.label}
-              </button>
+                {tb.label}
+              </a>
             ))}
           </div>
 
@@ -96,14 +138,16 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
                   : 'bg-white border-slate-300 text-slate-700'
               }`}
             >
-              {onlyUnmastered ? 'केवल शेष कार्ड्स ✓' : 'केवल याद करने शेष दिखाएं'}
+              {onlyUnmastered
+                ? t('केवल शेष कार्ड्स ✓', 'Unmastered Only ✓')
+                : t('केवल याद करने शेष दिखाएं', 'Show Unmastered Only')}
             </button>
             <button
               onClick={handleShuffle}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5" />
-              <span>शफ़ल</span>
+              <span>{t('शफ़ल', 'Shuffle')}</span>
             </button>
           </div>
         </div>
@@ -112,12 +156,14 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
       {!current ? (
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-8 text-center space-y-2">
           <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-          <div className="text-base font-bold text-emerald-950">बधाई! इस श्रेणी के सभी फ्लैशकार्ड्स तैयार हो चुके हैं।</div>
+          <div className="text-base font-bold text-emerald-950">
+            {t('बधाई! इस श्रेणी के सभी फ्लैशकार्ड्स तैयार हो चुके हैं।', 'Great job! All flashcards in this category are mastered.')}
+          </div>
           <button
             onClick={() => setOnlyUnmastered(false)}
             className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
           >
-            सभी कार्ड्स फिर से देखें
+            {t('सभी कार्ड्स फिर से देखें', 'Show All Cards Again')}
           </button>
         </div>
       ) : (
@@ -141,7 +187,8 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
                 {current.unitId} • {current.category}
               </span>
               <span className={`text-xs font-bold ${flipped ? 'text-slate-300' : 'text-slate-500'}`}>
-                कार्ड {safeIndex + 1} / {deck.length} • {flipped ? 'उत्तर (Back)' : 'प्रश्न (Front)'}
+                {t('कार्ड', 'Card')} {safeIndex + 1} / {deck.length} •{' '}
+                {flipped ? t('उत्तर (Back)', 'Answer (Back)') : t('प्रश्न (Front)', 'Prompt (Front)')}
               </span>
             </div>
 
@@ -149,11 +196,16 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
               {!flipped ? (
                 <div className="text-center space-y-3">
                   <MathText text={current.front} className="text-base sm:text-xl font-bold text-slate-950" />
-                  <p className="text-xs text-indigo-600 font-semibold">(उत्तर और Hinglish Trap देखने के लिए टैप करें)</p>
+                  <p className="text-xs text-indigo-600 font-semibold">
+                    {t('(उत्तर और Trap Note देखने के लिए टैप करें)', '(Tap to reveal Answer & Trap Note)')}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <MathText text={current.back} className="text-sm sm:text-base text-white [&_.katex]:text-white [&_strong]:text-amber-300" />
+                  <MathText
+                    text={current.back}
+                    className="text-sm sm:text-base text-white [&_.katex]:text-white [&_strong]:text-amber-300"
+                  />
                   <div className="rounded-xl bg-amber-400/15 border border-amber-400/30 p-3 text-xs text-amber-200">
                     <strong>Trap Alert: </strong>
                     {current.trapNote}
@@ -164,7 +216,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
 
             <div className="flex items-center justify-center gap-1.5 text-xs opacity-75">
               <RotateCw className="w-3.5 h-3.5" />
-              <span>पलटने के लिए कार्ड पर क्लिक करें</span>
+              <span>{t('पलटने के लिए कार्ड पर क्लिक करें', 'Click card to flip')}</span>
             </div>
           </div>
 
@@ -178,7 +230,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
               className="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer hover:bg-slate-50"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>पिछला</span>
+              <span>{t('पिछला', 'Previous')}</span>
             </button>
 
             <button
@@ -191,7 +243,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>
-                {masteredIds.includes(current.id) ? 'याद हो गया ✓ (हटाएं)' : 'याद हो गया चिन्हित करें'}
+                {masteredIds.includes(current.id)
+                  ? t('याद हो गया ✓ (हटाएं)', 'Mastered ✓ (Undo)')
+                  : t('याद हो गया चिन्हित करें', 'Mark as Mastered')}
               </span>
             </button>
 
@@ -202,7 +256,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({ masteredIds, onT
               }}
               className="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
             >
-              <span>अगला</span>
+              <span>{t('अगला', 'Next')}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>

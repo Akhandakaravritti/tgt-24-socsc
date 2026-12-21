@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -10,13 +10,34 @@ import {
   Sparkles,
   XCircle
 } from 'lucide-react';
-import { ALL_QUESTIONS } from '../data/questionBank';
-import { WEIGHTAGE_MATRIX } from '../data/examIntelligence';
+import { useLanguage } from '../context/LanguageContext';
+import { useLocalizedIntel, useLocalizedQuestions } from '../data/localized';
+import { buildUrl } from '../utils/router';
 import { MathText } from './MathText';
 
-export const QuestionBankView: React.FC = () => {
-  const [setType, setSetType] = useState<'all' | 'probable_master' | 'pyq_archive'>('probable_master');
-  const [section, setSection] = useState<'all' | 'math' | 'gs'>('all');
+interface QuestionBankViewProps {
+  initialFilter?: string;
+  onFilterRoute?: (filter?: string) => void;
+}
+
+export const QuestionBankView: React.FC<QuestionBankViewProps> = ({
+  initialFilter,
+  onFilterRoute
+}) => {
+  const { t } = useLanguage();
+  const { ALL_QUESTIONS } = useLocalizedQuestions();
+  const { WEIGHTAGE_MATRIX } = useLocalizedIntel();
+
+  const [setType, setSetType] = useState<'all' | 'probable_master' | 'pyq_archive'>(() => {
+    if (initialFilter === 'pyq') return 'pyq_archive';
+    if (initialFilter === 'all') return 'all';
+    return 'probable_master';
+  });
+  const [section, setSection] = useState<'all' | 'math' | 'gs'>(() => {
+    if (initialFilter === 'gs') return 'gs';
+    if (initialFilter === 'subject') return 'math';
+    return 'all';
+  });
   const [unitFilter, setUnitFilter] = useState<string>('ALL');
   const [diffFilter, setDiffFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -24,6 +45,27 @@ export const QuestionBankView: React.FC = () => {
   const [revealedSolutions, setRevealedSolutions] = useState<Record<number, boolean>>({});
   const [page, setPage] = useState(1);
   const perPage = 15;
+
+  useEffect(() => {
+    if (!initialFilter) return;
+    if (initialFilter === 'pyq') {
+      setSetType('pyq_archive');
+      setSection('all');
+    } else if (initialFilter === 'probable') {
+      setSetType('probable_master');
+      setSection('all');
+    } else if (initialFilter === 'gs') {
+      setSetType('all');
+      setSection('gs');
+    } else if (initialFilter === 'subject') {
+      setSetType('all');
+      setSection('math');
+    } else if (initialFilter === 'all') {
+      setSetType('all');
+      setSection('all');
+    }
+    setPage(1);
+  }, [initialFilter]);
 
   const filtered = useMemo(() => {
     return ALL_QUESTIONS.filter((q) => {
@@ -42,7 +84,7 @@ export const QuestionBankView: React.FC = () => {
       }
       return true;
     });
-  }, [setType, section, unitFilter, diffFilter, search]);
+  }, [ALL_QUESTIONS, setType, section, unitFilter, diffFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const safePage = Math.min(page, totalPages);
@@ -55,6 +97,18 @@ export const QuestionBankView: React.FC = () => {
 
   const optionLabels = ['A', 'B', 'C', 'D'];
 
+  const translateDifficulty = (d: string) => {
+    if (d.includes('कठिन')) return t('कठिन / ट्रिकी (Tricky)', 'Tricky');
+    if (d.includes('मध्यम')) return t('मध्यम (Moderate)', 'Moderate');
+    return t('आसान (Easy)', 'Easy');
+  };
+
+  const setTabs: Array<{ id: 'probable_master' | 'pyq_archive' | 'all'; route: string; label: string }> = [
+    { id: 'probable_master', route: 'probable', label: t('24 Dec संभावित मास्टर सेट (120 Qs)', '24 Dec Probable Master Set (120 Qs)') },
+    { id: 'pyq_archive', route: 'pyq', label: t('विगत वर्ष PYQ आर्काइव (60 Qs)', 'Previous Year PYQ Archive (60 Qs)') },
+    { id: 'all', route: 'all', label: t('संपूर्ण बैंक (180 Qs)', 'Complete Bank (180 Qs)') }
+  ];
+
   return (
     <div className="space-y-5">
       {/* Filter Header */}
@@ -63,38 +117,46 @@ export const QuestionBankView: React.FC = () => {
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-indigo-600" />
-              <span>180 संभावित व PYQ प्रश्न बैंक (पूर्ण हल व Hinglish ट्रिक्स सहित)</span>
+              <span>
+                {t(
+                  '180 संभावित व PYQ प्रश्न बैंक (पूर्ण हल व Hinglish ट्रिक्स सहित)',
+                  '180 Probable & PYQ Question Bank (Full Solutions & Short Tricks)'
+                )}
+              </span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              120 मास्टर संभावित प्रश्न (24 Dec मॉडल पेपर) + 60 विगत वर्षों (UP TGT 2011–2021 व UPESSC GS) प्रश्न।
+              {t(
+                '120 मास्टर संभावित प्रश्न (24 Dec मॉडल पेपर) + 60 विगत वर्षों (UP TGT 2011–2021 व UPESSC GS) प्रश्न।',
+                '120 Master Probable Questions (24 Dec Model Paper) + 60 Previous Year Questions (UP TGT 2011–2021 & UPESSC GS).'
+              )}
             </p>
           </div>
           <div className="text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 px-3 py-1.5 rounded-xl shrink-0">
-            प्रदर्शित: {filtered.length} प्रश्न
+            {t(`प्रदर्शित: ${filtered.length} प्रश्न`, `Showing: ${filtered.length} Qs`)}
           </div>
         </div>
 
-        {/* Set Type Tabs */}
+        {/* Set Type Tabs (Real URLs for multi-tab) */}
         <div className="flex flex-wrap gap-2">
-          {[
-            { id: 'probable_master', label: '24 Dec संभावित मास्टर सेट (120 Qs)' },
-            { id: 'pyq_archive', label: 'विगत वर्ष PYQ आर्काइव (60 Qs)' },
-            { id: 'all', label: 'संपूर्ण बैंक (180 Qs)' }
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => {
-                setSetType(t.id as 'all' | 'probable_master' | 'pyq_archive');
+          {setTabs.map((tb) => (
+            <a
+              key={tb.id}
+              href={buildUrl('bank', tb.route)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+                e.preventDefault();
+                setSetType(tb.id);
                 setPage(1);
+                onFilterRoute?.(tb.route);
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
-                setType === t.id
+                setType === tb.id
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {t.label}
-            </button>
+              {tb.label}
+            </a>
           ))}
         </div>
 
@@ -109,7 +171,7 @@ export const QuestionBankView: React.FC = () => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="खोजें (कैटेनरी, शंकु, ऑयलर, बजट)..."
+              placeholder={t('खोजें (कैटेनरी, शंकु, ऑयलर, बजट)...', 'Search (catenary, cone, Euler, budget)...')}
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
@@ -123,9 +185,9 @@ export const QuestionBankView: React.FC = () => {
             }}
             className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
           >
-            <option value="all">सभी खंड (सामाजिक विज्ञान + सामान्य ज्ञान)</option>
-            <option value="math">केवल सामाजिक विज्ञान (135 प्रश्न)</option>
-            <option value="gs">केवल सामान्य ज्ञान (45 प्रश्न)</option>
+            <option value="all">{t('सभी खंड (विषय + सामान्य ज्ञान)', 'All Sections (Subject + GS)')}</option>
+            <option value="math">{t('केवल मुख्य विषय (135 प्रश्न)', 'Main Subject Only (135 Qs)')}</option>
+            <option value="gs">{t('केवल सामान्य ज्ञान (45 प्रश्न)', 'General Studies Only (45 Qs)')}</option>
           </select>
 
           <select
@@ -136,7 +198,7 @@ export const QuestionBankView: React.FC = () => {
             }}
             className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
           >
-            <option value="ALL">सभी इकाइयाँ (15 Units)</option>
+            <option value="ALL">{t('सभी इकाइयाँ (15 Units)', 'All 15 Units')}</option>
             {WEIGHTAGE_MATRIX.filter((u) => section === 'all' || u.section === section).map((u) => (
               <option key={u.unitId} value={u.unitId}>
                 {u.unitName}
@@ -152,10 +214,10 @@ export const QuestionBankView: React.FC = () => {
             }}
             className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
           >
-            <option value="ALL">सभी कठिनाई स्तर</option>
-            <option value="आसान (Easy)">आसान (Easy)</option>
-            <option value="मध्यम (Moderate)">मध्यम (Moderate)</option>
-            <option value="कठिन / ट्रिकी (Tricky)">कठिन / ट्रिकी (Tricky)</option>
+            <option value="ALL">{t('सभी कठिनाई स्तर', 'All Difficulty Levels')}</option>
+            <option value="आसान (Easy)">{t('आसान (Easy)', 'Easy')}</option>
+            <option value="मध्यम (Moderate)">{t('मध्यम (Moderate)', 'Moderate')}</option>
+            <option value="कठिन / ट्रिकी (Tricky)">{t('कठिन / ट्रिकी (Tricky)', 'Tricky')}</option>
           </select>
         </div>
       </div>
@@ -165,7 +227,10 @@ export const QuestionBankView: React.FC = () => {
         {visible.length === 0 ? (
           <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-600">
             <Filter className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-            चुने गए फ़िल्टर के अनुसार कोई प्रश्न नहीं मिला। कृपया फ़िल्टर बदलें।
+            {t(
+              'चुने गए फ़िल्टर के अनुसार कोई प्रश्न नहीं मिला। कृपया फ़िल्टर बदलें।',
+              'No questions matched the selected filters. Please adjust filters.'
+            )}
           </div>
         ) : (
           visible.map((q) => {
@@ -200,7 +265,7 @@ export const QuestionBankView: React.FC = () => {
                           : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {q.difficulty}
+                      {translateDifficulty(q.difficulty)}
                     </span>
                   </div>
 
@@ -211,7 +276,7 @@ export const QuestionBankView: React.FC = () => {
                     className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:text-indigo-900 cursor-pointer"
                   >
                     {isRevealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    <span>{isRevealed ? 'हल छिपाएं' : 'उत्तर व हल देखें'}</span>
+                    <span>{isRevealed ? t('हल छिपाएं', 'Hide Solution') : t('उत्तर व हल देखें', 'Show Answer & Solution')}</span>
                   </button>
                 </div>
 
@@ -264,16 +329,18 @@ export const QuestionBankView: React.FC = () => {
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-bold text-emerald-800">
-                        सही विकल्प: ({optionLabels[q.correctIndex]})
+                        {t('सही विकल्प:', 'Correct Option:')} ({optionLabels[q.correctIndex]})
                         {chosen !== undefined && (
                           <span className={chosen === q.correctIndex ? 'text-emerald-700 ml-2' : 'text-rose-700 ml-2'}>
-                            {chosen === q.correctIndex ? '• आपका उत्तर सही (+3 अंक)' : '• आपका उत्तर गलत (−1 अंक)'}
+                            {chosen === q.correctIndex
+                              ? t('• आपका उत्तर सही (+3 अंक)', '• Your answer is correct (+3 marks)')
+                              : t('• आपका उत्तर गलत (−1 अंक)', '• Your answer is wrong (−1 mark)')}
                           </span>
                         )}
                       </span>
                       <span className="inline-flex items-center gap-1 text-indigo-800 font-semibold">
                         <HelpCircle className="w-3.5 h-3.5" />
-                        समिति लॉजिक: {q.committeeLogic}
+                        {t('समिति लॉजिक:', 'Committee Logic:')} {q.committeeLogic}
                       </span>
                     </div>
 
@@ -302,10 +369,10 @@ export const QuestionBankView: React.FC = () => {
             }}
             className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
           >
-            ← पिछला पृष्ठ
+            {t('← पिछला पृष्ठ', '← Previous')}
           </button>
           <span className="text-xs font-bold text-slate-700">
-            पृष्ठ {safePage} / {totalPages}
+            {t(`पृष्ठ ${safePage} / ${totalPages}`, `Page ${safePage} / ${totalPages}`)}
           </span>
           <button
             disabled={safePage >= totalPages}
@@ -315,7 +382,7 @@ export const QuestionBankView: React.FC = () => {
             }}
             className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
           >
-            अगला पृष्ठ →
+            {t('अगला पृष्ठ →', 'Next →')}
           </button>
         </div>
       )}

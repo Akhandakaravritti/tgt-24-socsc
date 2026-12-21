@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: './',
+  base: '/tgt-24-socsc/',
   plugins: [react(), tailwindcss()],
   build: {
     rollupOptions: {

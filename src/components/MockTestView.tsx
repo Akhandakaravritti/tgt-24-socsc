@@ -1,64 +1,112 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Flag,
+  History,
   LayoutGrid,
   Play,
   RotateCcw,
   ShieldAlert,
   XCircle
 } from 'lucide-react';
-import { ALL_QUESTIONS, MASTER_PROBABLE_PAPER, PYQ_ARCHIVE } from '../data/questionBank';
+import { useLanguage } from '../context/LanguageContext';
+import { useProgress } from '../context/ProgressContext';
+import { useLocalizedQuestions } from '../data/localized';
 import { QuestionItem } from '../data/types';
+import { buildUrl } from '../utils/router';
 import { MathText } from './MathText';
 
-type MockMode = 'full_120' | 'gs_30' | 'math_90' | 'pyq_60';
+export type MockMode = 'full_120' | 'gs_30' | 'subject_90' | 'pyq_60';
 
-const MODES: Record<MockMode, { title: string; subtitle: string; minutes: number; maxMarks: number }> = {
-  full_120: {
-    title: 'पूर्ण 24 दिसंबर महा-मॉक (120 प्रश्न)',
-    subtitle: '30 सामान्य ज्ञान + 90 सामाजिक विज्ञान • 120 मिनट • 360 अंक (+3 / −1)',
-    minutes: 120,
-    maxMarks: 360
-  },
-  gs_30: {
-    title: 'केवल सामान्य ज्ञान सेक्शनल टेस्ट (30 प्रश्न)',
-    subtitle: 'GS1 + GS2 + GS3 • 25 मिनट • 90 अंक (+3 / −1)',
-    minutes: 25,
-    maxMarks: 90
-  },
-  math_90: {
-    title: 'केवल सामाजिक विज्ञान मुख्य पेपर टेस्ट (90 प्रश्न)',
-    subtitle: 'M1 से M12 सभी इकाइयाँ • 95 मिनट • 270 अंक (+3 / −1)',
-    minutes: 95,
-    maxMarks: 270
-  },
-  pyq_60: {
-    title: 'विगत वर्ष PYQ मैराथन सेट (60 प्रश्न)',
-    subtitle: '15 UPESSC GS + 45 TGT/LT सामाजिक विज्ञान • 60 मिनट • 180 अंक',
-    minutes: 60,
-    maxMarks: 180
-  }
-};
+interface MockTestViewProps {
+  subjectLabelHi?: string;
+  subjectLabelEn?: string;
+  unitRangeLabelHi?: string;
+  unitRangeLabelEn?: string;
+  initialMode?: string;
+  onModeRoute?: (mode?: string) => void;
+}
 
-export const MockTestView: React.FC = () => {
-  const [selectedMode, setSelectedMode] = useState<MockMode>('full_120');
+export const MockTestView: React.FC<MockTestViewProps> = ({
+  subjectLabelHi = 'गणित',
+  subjectLabelEn = 'Maths',
+  unitRangeLabelHi = 'M1 से M12 सभी इकाइयाँ',
+  unitRangeLabelEn = 'All M1–M12 Units',
+  initialMode,
+  onModeRoute
+}) => {
+  const { t } = useLanguage();
+  const { MASTER_PROBABLE_PAPER, PYQ_ARCHIVE, ALL_QUESTIONS } = useLocalizedQuestions();
+  const { mockHistory, addMockHistory } = useProgress();
+
+  const MODES: Record<MockMode, { title: string; subtitle: string; minutes: number; maxMarks: number }> = {
+    full_120: {
+      title: t('पूर्ण 24 दिसंबर महा-मॉक (120 प्रश्न)', 'Full 24 Dec Mega-Mock (120 Qs)'),
+      subtitle: t(
+        `30 सामान्य ज्ञान + 90 ${subjectLabelHi} • 120 मिनट • 360 अंक (+3 / −1)`,
+        `30 GS + 90 ${subjectLabelEn} • 120 Mins • 360 Marks (+3 / −1)`
+      ),
+      minutes: 120,
+      maxMarks: 360
+    },
+    gs_30: {
+      title: t('केवल सामान्य ज्ञान सेक्शनल टेस्ट (30 प्रश्न)', 'General Studies Sectional Test (30 Qs)'),
+      subtitle: t('GS1 + GS2 + GS3 • 25 मिनट • 90 अंक (+3 / −1)', 'GS1 + GS2 + GS3 • 25 Mins • 90 Marks (+3 / −1)'),
+      minutes: 25,
+      maxMarks: 90
+    },
+    subject_90: {
+      title: t(`केवल ${subjectLabelHi} मुख्य पेपर टेस्ट (90 प्रश्न)`, `${subjectLabelEn} Main Paper Test (90 Qs)`),
+      subtitle: t(
+        `${unitRangeLabelHi} • 95 मिनट • 270 अंक (+3 / −1)`,
+        `${unitRangeLabelEn} • 95 Mins • 270 Marks (+3 / −1)`
+      ),
+      minutes: 95,
+      maxMarks: 270
+    },
+    pyq_60: {
+      title: t('विगत वर्ष PYQ मैराथन सेट (60 प्रश्न)', 'Previous Year PYQ Marathon Set (60 Qs)'),
+      subtitle: t(
+        `15 UPESSC GS + 45 TGT/LT ${subjectLabelHi} • 60 मिनट • 180 अंक`,
+        `15 UPESSC GS + 45 TGT/LT ${subjectLabelEn} • 60 Mins • 180 Marks`
+      ),
+      minutes: 60,
+      maxMarks: 180
+    }
+  };
+
+  const resolveMode = (m?: string): MockMode => {
+    if (m === 'gs_30' || m === 'subject_90' || m === 'math_90' || m === 'sst_90' || m === 'pyq_60' || m === 'full_120') {
+      return m === 'math_90' || m === 'sst_90' ? 'subject_90' : m;
+    }
+    return 'full_120';
+  };
+
+  const [selectedMode, setSelectedMode] = useState<MockMode>(() => resolveMode(initialMode));
   const [stage, setStage] = useState<'lobby' | 'running' | 'result'>('lobby');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [marked, setMarked] = useState<Record<number, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(120 * 60);
   const [showPaletteMobile, setShowPaletteMobile] = useState(false);
+  const savedResultRef = useRef(false);
+
+  useEffect(() => {
+    if (initialMode) {
+      setSelectedMode(resolveMode(initialMode));
+    }
+  }, [initialMode]);
 
   const questions: QuestionItem[] = useMemo(() => {
     if (selectedMode === 'full_120') return MASTER_PROBABLE_PAPER;
     if (selectedMode === 'gs_30') return MASTER_PROBABLE_PAPER.filter((q) => q.section === 'gs');
-    if (selectedMode === 'math_90') return MASTER_PROBABLE_PAPER.filter((q) => q.section === 'math');
+    if (selectedMode === 'subject_90') return MASTER_PROBABLE_PAPER.filter((q) => q.section === 'math');
     return PYQ_ARCHIVE;
-  }, [selectedMode]);
+  }, [selectedMode, MASTER_PROBABLE_PAPER, PYQ_ARCHIVE]);
 
   useEffect(() => {
     if (stage !== 'running') return;
@@ -75,7 +123,9 @@ export const MockTestView: React.FC = () => {
   }, [stage]);
 
   const startTest = (mode: MockMode) => {
+    savedResultRef.current = false;
     setSelectedMode(mode);
+    onModeRoute?.(mode);
     setAnswers({});
     setMarked({});
     setCurrentIdx(0);
@@ -118,6 +168,22 @@ export const MockTestView: React.FC = () => {
     return { correct, wrong, unattempted, netScore, maxMarks, accuracy, unitStats };
   }, [questions, answers]);
 
+  // Save mock score to device-agnostic ProgressContext when entering result stage
+  useEffect(() => {
+    if (stage === 'result' && !savedResultRef.current) {
+      savedResultRef.current = true;
+      addMockHistory({
+        id: `${selectedMode}-${Date.now()}`,
+        mode: selectedMode,
+        score: results.netScore,
+        maxMarks: results.maxMarks,
+        correct: results.correct,
+        wrong: results.wrong,
+        date: new Date().toISOString()
+      });
+    }
+  }, [stage, selectedMode, results, addMockHistory]);
+
   const optionLabels = ['A', 'B', 'C', 'D'];
 
   if (stage === 'lobby') {
@@ -126,10 +192,18 @@ export const MockTestView: React.FC = () => {
         <div className="rounded-2xl bg-gradient-to-r from-indigo-950 to-slate-900 text-white p-5 sm:p-6 shadow-md">
           <h2 className="text-xl sm:text-2xl font-extrabold flex items-center gap-2">
             <Clock className="w-6 h-6 text-amber-300" />
-            <span>OMR परीक्षा सिम्युलेटर (+3 / −1 वास्तविक टाइमर सहित)</span>
+            <span>
+              {t(
+                'OMR परीक्षा सिम्युलेटर (+3 / −1 वास्तविक टाइमर सहित)',
+                'OMR Exam Simulator (+3 / −1 Live Timer)'
+              )}
+            </span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-3xl leading-relaxed">
-            24 दिसंबर 2026 के वास्तविक परीक्षा माहौल की तरह 2 घंटे के टाइमर, Mark-for-Review, Question Palette और नेगेटिव-मार्किंग ऑडिट के साथ अभ्यास करें।
+            {t(
+              '24 दिसंबर 2026 के वास्तविक परीक्षा माहौल की तरह 2 घंटे के टाइमर, Mark-for-Review, Question Palette और नेगेटिव-मार्किंग ऑडिट के साथ अभ्यास करें।',
+              'Practice in real 24 Dec 2026 exam conditions with a 2-hour countdown timer, Mark-for-Review, Question Palette, and Negative-Marking Audit.'
+            )}
           </p>
         </div>
 
@@ -139,12 +213,25 @@ export const MockTestView: React.FC = () => {
             return (
               <div
                 key={modeKey}
-                className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 hover:border-indigo-300 transition"
+                className={`rounded-2xl bg-white border p-5 shadow-sm flex flex-col justify-between gap-4 hover:border-indigo-300 transition ${
+                  selectedMode === modeKey ? 'border-indigo-400 ring-1 ring-indigo-100' : 'border-slate-200'
+                }`}
               >
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-50 text-indigo-800 px-2.5 py-0.5 rounded-full">
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>+3 सही / −1 गलत</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-50 text-indigo-800 px-2.5 py-0.5 rounded-full">
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <span>{t('+3 सही / −1 गलत', '+3 Right / −1 Wrong')}</span>
+                    </div>
+                    <a
+                      href={buildUrl('mock', modeKey)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={t('नए टैब में खोलें', 'Open in new tab')}
+                      className="p-1 text-slate-400 hover:text-indigo-600"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
                   </div>
                   <h3 className="text-base sm:text-lg font-extrabold text-slate-900">{info.title}</h3>
                   <p className="text-xs sm:text-sm text-slate-600">{info.subtitle}</p>
@@ -154,15 +241,41 @@ export const MockTestView: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-2.5 px-4 cursor-pointer transition"
                 >
                   <Play className="w-4 h-4" />
-                  <span>परीक्षा प्रारंभ करें</span>
+                  <span>{t('परीक्षा प्रारंभ करें', 'Start Test')}</span>
                 </button>
               </div>
             );
           })}
         </div>
 
+        {mockHistory.length > 0 && (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <History className="w-4 h-4 text-indigo-600" />
+              <span>{t('सहेजे गए मॉक टेस्ट स्कोर (सिंक्ड)', 'Saved Mock Test History (Synced)')}</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {[...mockHistory].reverse().slice(0, 6).map((h) => (
+                <div key={h.id} className="rounded-xl border border-slate-200 bg-stone-50 p-3 text-xs space-y-1">
+                  <div className="font-bold text-slate-900">{MODES[resolveMode(h.mode)].title}</div>
+                  <div className="text-indigo-700 font-extrabold">
+                    {h.score} / {h.maxMarks} {t('अंक', 'Marks')}
+                  </div>
+                  <div className="text-slate-600">
+                    +{h.correct} / −{h.wrong} • {new Date(h.date).toLocaleDateString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-xs sm:text-sm text-amber-950 leading-relaxed">
-          <strong>3-पास OMR रणनीति:</strong> पहले 25 मिनट में 30 GS व 1-लाइन वाले सामाजिक विज्ञान प्रश्न निपटाएं; अगले 70 मिनट में मध्यम गणना वाले प्रश्न हल करें; अंतिम 15 मिनट केवल 50–50 वाले प्रश्नों के लिए रखें। ({ALL_QUESTIONS.length} प्रश्नों का डेटाबेस सक्रिय)।
+          <strong>{t('3-पास OMR रणनीति:', '3-Pass OMR Strategy:')}</strong>{' '}
+          {t(
+            `पहले 25 मिनट में 30 GS व 1-लाइन वाले प्रश्न निपटाएं; अगले 70 मिनट में मध्यम प्रश्न हल करें; अंतिम 15 मिनट केवल 50–50 वाले प्रश्नों के लिए रखें। (${ALL_QUESTIONS.length} प्रश्नों का डेटाबेस सक्रिय)।`,
+            `Finish 30 GS & 1-line questions in the first 25 minutes; solve moderate questions in the next 70 minutes; reserve the final 15 minutes strictly for 50–50 calls. (${ALL_QUESTIONS.length} Qs database active).`
+          )}
         </div>
       </div>
     );
@@ -179,10 +292,10 @@ export const MockTestView: React.FC = () => {
         <div className="sticky top-14 z-20 rounded-2xl bg-slate-900 text-white p-3 sm:p-4 shadow-md flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="text-xs sm:text-sm font-bold text-amber-300">
-              प्रश्न {currentIdx + 1} / {questions.length}
+              {t('प्रश्न', 'Question')} {currentIdx + 1} / {questions.length}
             </span>
             <span className="hidden sm:inline text-xs text-slate-300">
-              ({q.section === 'gs' ? 'सामान्य ज्ञान' : 'सामाजिक विज्ञान'} • {q.unitId})
+              ({q.section === 'gs' ? t('सामान्य ज्ञान', 'GS') : t(subjectLabelHi, subjectLabelEn)} • {q.unitId})
             </span>
           </div>
 
@@ -201,14 +314,14 @@ export const MockTestView: React.FC = () => {
               className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 text-xs font-bold cursor-pointer"
             >
               <LayoutGrid className="w-4 h-4" />
-              <span>पैलेट</span>
+              <span>{t('पैलेट', 'Palette')}</span>
             </button>
 
             <button
               onClick={() => setStage('result')}
               className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs cursor-pointer"
             >
-              सबमिट करें
+              {t('सबमिट करें', 'Submit')}
             </button>
           </div>
         </div>
@@ -229,7 +342,7 @@ export const MockTestView: React.FC = () => {
                 }`}
               >
                 <Flag className="w-3.5 h-3.5" />
-                <span>{isMarked ? 'पुनर्विचार हेतु चिन्हित' : 'Mark for Review'}</span>
+                <span>{isMarked ? t('पुनर्विचार हेतु चिन्हित', 'Marked for Review') : t('Mark for Review', 'Mark for Review')}</span>
               </button>
             </div>
 
@@ -272,7 +385,7 @@ export const MockTestView: React.FC = () => {
                   onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
                   className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
                 >
-                  ← पिछला
+                  {t('← पिछला', '← Previous')}
                 </button>
                 <button
                   onClick={() =>
@@ -284,7 +397,7 @@ export const MockTestView: React.FC = () => {
                   }
                   className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50 cursor-pointer"
                 >
-                  विकल्प हटाएं
+                  {t('विकल्प हटाएं', 'Clear Response')}
                 </button>
               </div>
 
@@ -293,14 +406,14 @@ export const MockTestView: React.FC = () => {
                   onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  अगला प्रश्न →
+                  {t('अगला प्रश्न →', 'Next Question →')}
                 </button>
               ) : (
                 <button
                   onClick={() => setStage('result')}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  टेस्ट समाप्त व स्कोर देखें ✓
+                  {t('टेस्ट समाप्त व स्कोर देखें ✓', 'Finish & View Score ✓')}
                 </button>
               )}
             </div>
@@ -312,16 +425,18 @@ export const MockTestView: React.FC = () => {
               showPaletteMobile ? 'block' : 'hidden lg:block'
             }`}
           >
-            <h3 className="text-sm font-bold text-slate-900 mb-3">प्रश्न पैलेट ({Object.keys(answers).length}/{questions.length} हल)</h3>
+            <h3 className="text-sm font-bold text-slate-900 mb-3">
+              {t(`प्रश्न पैलेट (${Object.keys(answers).length}/${questions.length} हल)`, `Question Palette (${Object.keys(answers).length}/${questions.length} Answered)`)}
+            </h3>
             <div className="flex flex-wrap gap-2 text-[11px] mb-3 text-slate-600">
               <span className="inline-flex items-center gap-1">
-                <span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> हल किया
+                <span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> {t('हल किया', 'Answered')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-3 h-3 rounded bg-amber-500 inline-block" /> पुनर्विचार
+                <span className="w-3 h-3 rounded bg-amber-500 inline-block" /> {t('पुनर्विचार', 'Review')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-3 h-3 rounded bg-slate-200 inline-block" /> शेष
+                <span className="w-3 h-3 rounded bg-slate-200 inline-block" /> {t('शेष', 'Left')}
               </span>
             </div>
             <div className="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-6 gap-1.5 max-h-[380px] overflow-y-auto pr-1">
@@ -363,13 +478,14 @@ export const MockTestView: React.FC = () => {
           <div>
             <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
               <Award className="w-4 h-4" />
-              <span>{MODES[selectedMode].title} — परिणाम विश्लेषण</span>
+              <span>{MODES[selectedMode].title} — {t('परिणाम विश्लेषण', 'Result Analysis')}</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">
-              कुल स्कोर: {results.netScore} / {results.maxMarks} अंक
+              {t('कुल स्कोर:', 'Net Score:')} {results.netScore} / {results.maxMarks} {t('अंक', 'Marks')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              सटीकता (Accuracy): <strong>{results.accuracy}%</strong> • नेगेटिव मार्किंग से कटे अंक:{' '}
+              {t('सटीकता (Accuracy):', 'Accuracy:')} <strong>{results.accuracy}%</strong> •{' '}
+              {t('नेगेटिव मार्किंग से कटे अंक:', 'Negative Marks Deducted:')}{' '}
               <strong className="text-rose-300">−{results.wrong}</strong>
             </p>
           </div>
@@ -378,21 +494,21 @@ export const MockTestView: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-xl bg-white text-slate-900 px-4 py-2.5 text-xs font-extrabold cursor-pointer self-start"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>नया टेस्ट चुनें</span>
+            <span>{t('नया टेस्ट चुनें', 'Choose Another Test')}</span>
           </button>
         </div>
 
         <div className="grid grid-cols-3 gap-3 mt-5 text-center">
           <div className="rounded-xl bg-emerald-500/20 border border-emerald-400/30 p-3">
-            <div className="text-xs text-emerald-200">सही (+3)</div>
+            <div className="text-xs text-emerald-200">{t('सही (+3)', 'Correct (+3)')}</div>
             <div className="text-xl font-extrabold text-white">{results.correct}</div>
           </div>
           <div className="rounded-xl bg-rose-500/20 border border-rose-400/30 p-3">
-            <div className="text-xs text-rose-200">गलत (−1)</div>
+            <div className="text-xs text-rose-200">{t('गलत (−1)', 'Wrong (−1)')}</div>
             <div className="text-xl font-extrabold text-white">{results.wrong}</div>
           </div>
           <div className="rounded-xl bg-white/10 border border-white/15 p-3">
-            <div className="text-xs text-slate-200">अनुत्तरित (0)</div>
+            <div className="text-xs text-slate-200">{t('अनुत्तरित (0)', 'Unattempted (0)')}</div>
             <div className="text-xl font-extrabold text-white">{results.unattempted}</div>
           </div>
         </div>
@@ -402,15 +518,15 @@ export const MockTestView: React.FC = () => {
       <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
         <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
           <BarChart3 className="w-5 h-5 text-indigo-600" />
-          <span>इकाई-वार प्रदर्शन रिपोर्ट</span>
+          <span>{t('इकाई-वार प्रदर्शन रिपोर्ट', 'Unit-Wise Performance Report')}</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {Object.entries(results.unitStats).map(([uid, st]) => (
             <div key={uid} className="rounded-xl border border-slate-200 p-3 bg-stone-50/70">
               <div className="text-xs font-bold text-slate-900">{uid}: {st.name}</div>
               <div className="text-xs text-slate-600 mt-1 flex gap-3">
-                <span className="text-emerald-700 font-semibold">सही: {st.correct}/{st.total}</span>
-                <span className="text-rose-700 font-semibold">गलत: {st.wrong}</span>
+                <span className="text-emerald-700 font-semibold">{t('सही:', 'Right:')} {st.correct}/{st.total}</span>
+                <span className="text-rose-700 font-semibold">{t('गलत:', 'Wrong:')} {st.wrong}</span>
               </div>
             </div>
           ))}
@@ -419,7 +535,7 @@ export const MockTestView: React.FC = () => {
 
       {/* Detailed Question Review */}
       <div className="space-y-3">
-        <h3 className="text-base font-bold text-slate-900">प्रश्नों की संपूर्ण समीक्षा</h3>
+        <h3 className="text-base font-bold text-slate-900">{t('प्रश्नों की संपूर्ण समीक्षा', 'Complete Question Review')}</h3>
         {questions.map((q, idx) => {
           const ans = answers[q.id];
           const isCorrect = ans === q.correctIndex;
@@ -431,22 +547,22 @@ export const MockTestView: React.FC = () => {
                 </span>
                 {ans === undefined ? (
                   <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">
-                    छोड़ा गया (0)
+                    {t('छोड़ा गया (0)', 'Skipped (0)')}
                   </span>
                 ) : isCorrect ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> सही (+3)
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {t('सही (+3)', 'Right (+3)')}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">
-                    <XCircle className="w-3.5 h-3.5" /> गलत (−1) • आपका: {optionLabels[ans]} | सही: {optionLabels[q.correctIndex]}
+                    <XCircle className="w-3.5 h-3.5" /> {t('गलत (−1)', 'Wrong (−1)')} • {t('आपका:', 'Yours:')} {optionLabels[ans]} | {t('सही:', 'Correct:')} {optionLabels[q.correctIndex]}
                   </span>
                 )}
               </div>
               <MathText text={q.question} className="text-sm font-semibold text-slate-900" />
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1.5">
                 <div>
-                  <strong>सही उत्तर ({optionLabels[q.correctIndex]}): </strong>
+                  <strong>{t('सही उत्तर', 'Correct Answer')} ({optionLabels[q.correctIndex]}): </strong>
                   <MathText text={q.options[q.correctIndex]} className="inline" />
                 </div>
                 <MathText text={q.solution} className="text-slate-700" />
