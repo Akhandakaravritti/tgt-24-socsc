@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Download,
+  ExternalLink,
   Headphones,
   Pause,
   Play,
@@ -10,6 +12,8 @@ import {
   Volume2
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useProgress } from '../context/ProgressContext';
+import { buildUrl } from '../utils/router';
 
 export interface AudiobookChapter {
   id: string;
@@ -26,17 +30,22 @@ interface AudiobooksViewProps {
   chapters: AudiobookChapter[];
   subjectLabelHi: string;
   subjectLabelEn: string;
+  initialChapterId?: string;
+  onChapterRoute?: (id?: string) => void;
 }
 
 export const AudiobooksView: React.FC<AudiobooksViewProps> = ({
   chapters,
   subjectLabelHi,
-  subjectLabelEn
+  subjectLabelEn,
+  initialChapterId,
+  onChapterRoute
 }) => {
   const { lang, t } = useLanguage();
+  const { completedAudioIds, markAudioCompleted } = useProgress();
   const [audioLang, setAudioLang] = useState<'hi' | 'en'>(lang);
   const [sectionFilter, setSectionFilter] = useState<'all' | 'subject' | 'gs'>('all');
-  const [activeId, setActiveId] = useState<string>(chapters[0]?.id ?? '');
+  const [activeId, setActiveId] = useState<string>(initialChapterId || chapters[0]?.id || '');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [chunkIdx, setChunkIdx] = useState(0);
@@ -49,8 +58,22 @@ export const AudiobooksView: React.FC<AudiobooksViewProps> = ({
   const chunkRef = useRef(0);
 
   useEffect(() => {
+    playingRef.current = false;
+    setIsPlaying(false);
+    setIsPaused(false);
+    setChunkIdx(0);
+    chunkRef.current = 0;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setAudioLang(lang);
   }, [lang]);
+
+  useEffect(() => {
+    if (initialChapterId && chapters.some((c) => c.id === initialChapterId)) {
+      setActiveId(initialChapterId);
+    }
+  }, [initialChapterId, chapters]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -98,6 +121,7 @@ export const AudiobooksView: React.FC<AudiobooksViewProps> = ({
   const speakChunk = (lines: string[], idx: number, chapterId: string) => {
     if (!('speechSynthesis' in window)) return;
     if (idx >= lines.length) {
+      markAudioCompleted(chapterId);
       playingRef.current = false;
       setIsPlaying(false);
       setIsPaused(false);
@@ -177,6 +201,7 @@ export const AudiobooksView: React.FC<AudiobooksViewProps> = ({
   const handleSelectChapter = (id: string) => {
     stopSpeech();
     setActiveId(id);
+    onChapterRoute?.(id);
   };
 
   const handlePrevNext = (dir: -1 | 1) => {
@@ -283,26 +308,41 @@ export const AudiobooksView: React.FC<AudiobooksViewProps> = ({
           <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
             {filteredChapters.map((chap, idx) => {
               const active = chap.id === activeChapter?.id;
+              const isDone = completedAudioIds.includes(chap.id);
               return (
-                <button
+                <div
                   key={chap.id}
-                  onClick={() => handleSelectChapter(chap.id)}
-                  className={`w-full text-left rounded-xl border p-3 transition cursor-pointer ${
+                  className={`rounded-xl border p-3 transition flex items-start gap-2 ${
                     active
                       ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-200'
                       : 'bg-stone-50/70 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700">
-                    <span>
-                      Track {idx + 1} • {chap.unitId}
-                    </span>
-                    <span className="text-slate-500">{chap.durationLabel}</span>
-                  </div>
-                  <div className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 line-clamp-2">
-                    {audioLang === 'hi' ? chap.titleHi : chap.titleEn}
-                  </div>
-                </button>
+                  <button
+                    onClick={() => handleSelectChapter(chap.id)}
+                    className="flex-1 text-left cursor-pointer min-w-0"
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700 gap-2">
+                      <span className="inline-flex items-center gap-1">
+                        Track {idx + 1} • {chap.unitId}
+                        {isDone && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
+                      </span>
+                      <span className="text-slate-500">{chap.durationLabel}</span>
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 line-clamp-2">
+                      {audioLang === 'hi' ? chap.titleHi : chap.titleEn}
+                    </div>
+                  </button>
+                  <a
+                    href={buildUrl('audio', chap.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={t('नए टैब में खोलें', 'Open in new tab')}
+                    className="p-1 text-slate-400 hover:text-indigo-600 shrink-0"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
               );
             })}
           </div>

@@ -1,21 +1,29 @@
 import React from 'react';
-import { CalendarCheck2, CheckSquare, ListChecks, Square } from 'lucide-react';
-import { WEIGHTAGE_MATRIX } from '../data/examIntelligence';
-import { SEVEN_DAY_PLAN } from '../data/revisionPlan';
+import { CalendarCheck2, CheckSquare, Cloud, ListChecks, Square } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useProgress } from '../context/ProgressContext';
+import { useLocalizedIntel, useLocalizedPlan } from '../data/localized';
 
 interface TrackerViewProps {
   completedTaskIds: string[];
   onToggleTask: (id: string) => void;
   revisedUnits: string[];
   onToggleRevised: (unitId: string) => void;
+  onOpenSync?: () => void;
 }
 
 export const TrackerView: React.FC<TrackerViewProps> = ({
   completedTaskIds,
   onToggleTask,
   revisedUnits,
-  onToggleRevised
+  onToggleRevised,
+  onOpenSync
 }) => {
+  const { t } = useLanguage();
+  const { WEIGHTAGE_MATRIX } = useLocalizedIntel();
+  const SEVEN_DAY_PLAN = useLocalizedPlan();
+  const { syncStatus, completedAudioIds, mockHistory } = useProgress();
+
   const totalTasks = SEVEN_DAY_PLAN.reduce((acc, d) => acc + d.tasks.length, 0);
   const doneTasks = completedTaskIds.length;
   const overallPct = Math.round(((doneTasks + revisedUnits.length) / (totalTasks + WEIGHTAGE_MATRIX.length)) * 100);
@@ -28,15 +36,39 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <div>
             <h2 className="text-xl sm:text-2xl font-extrabold flex items-center gap-2">
               <CalendarCheck2 className="w-6 h-6 text-amber-300" />
-              <span>7-दिवसीय वार-रूम ट्रैकर (17 दिसंबर → 24 दिसंबर 2026)</span>
+              <span>
+                {t(
+                  'वार-रूम रिवीज़न ट्रैकर (24 दिसंबर 2026 परीक्षा लक्ष्य)',
+                  'War-Room Revision Tracker (24 Dec 2026 Exam Target)'
+                )}
+              </span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              आपकी प्रगति ब्राउज़र में स्वतः सुरक्षित (Auto-saved) रहती है। प्रत्येक दिन का लक्ष्य पूर्ण कर टिक करें।
+              {t(
+                'आपकी प्रगति स्वतः सुरक्षित रहती है। किसी भी फोन/लैपटॉप पर सिंक करने के लिए Cloud Sync बटन का उपयोग करें।',
+                'Your progress auto-saves. Use Cloud Sync to preserve & restore progress across any phone, tablet, or laptop.'
+              )}
             </p>
           </div>
-          <div className="bg-white/10 rounded-2xl px-4 py-3 text-center border border-white/15 shrink-0">
-            <div className="text-xs text-amber-300 font-semibold">समग्र तैयारी</div>
-            <div className="text-2xl font-extrabold">{overallPct}%</div>
+          <div className="flex items-center gap-3 shrink-0">
+            {onOpenSync && (
+              <button
+                type="button"
+                onClick={onOpenSync}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer transition"
+              >
+                <Cloud className="w-4 h-4" />
+                <span>
+                  {syncStatus === 'synced'
+                    ? t('क्लाउड सिंक्ड ✓', 'Cloud Synced ✓')
+                    : t('क्लाउड / डिवाइस सिंक', 'Cloud / Device Sync')}
+                </span>
+              </button>
+            )}
+            <div className="bg-white/10 rounded-2xl px-4 py-3 text-center border border-white/15">
+              <div className="text-xs text-amber-300 font-semibold">{t('समग्र तैयारी', 'Overall Prep')}</div>
+              <div className="text-2xl font-extrabold">{overallPct}%</div>
+            </div>
           </div>
         </div>
 
@@ -48,20 +80,34 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-4 text-xs text-slate-300 mt-3">
-          <span>दैनिक कार्य पूर्ण: <strong className="text-white">{doneTasks} / {totalTasks}</strong></span>
-          <span>इकाई पुनरावृत्ति: <strong className="text-white">{revisedUnits.length} / {WEIGHTAGE_MATRIX.length}</strong></span>
+          <span>
+            {t('दैनिक कार्य पूर्ण:', 'Daily Tasks Done:')}{' '}
+            <strong className="text-white">{doneTasks} / {totalTasks}</strong>
+          </span>
+          <span>
+            {t('इकाई पुनरावृत्ति:', 'Units Revised:')}{' '}
+            <strong className="text-white">{revisedUnits.length} / {WEIGHTAGE_MATRIX.length}</strong>
+          </span>
+          <span>
+            {t('ऑडियोबुक्स पूर्ण:', 'Audiobooks Completed:')}{' '}
+            <strong className="text-white">{completedAudioIds.length} / 15</strong>
+          </span>
+          <span>
+            {t('मॉक टेस्ट प्रयास:', 'Mock Attempts:')}{' '}
+            <strong className="text-white">{mockHistory.length}</strong>
+          </span>
         </div>
       </section>
 
-      {/* 7 Day Cards */}
+      {/* Daily Cards */}
       <section className="space-y-4">
         <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <ListChecks className="w-5 h-5 text-indigo-600" />
-          <span>दैनिक समय-सारिणी चेकलिस्ट (17 Dec – 23 Dec रात्रि)</span>
+          <span>{t('दैनिक समय-सारिणी चेकलिस्ट', 'Daily Schedule Checklist')}</span>
         </h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {SEVEN_DAY_PLAN.map((day) => {
-            const dayDoneCount = day.tasks.filter((t) => completedTaskIds.includes(t.id)).length;
+            const dayDoneCount = day.tasks.filter((tk) => completedTaskIds.includes(tk.id)).length;
             return (
               <div key={day.day} className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -69,7 +115,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                     {day.badge}
                   </span>
                   <span className="text-xs font-bold text-emerald-700">
-                    {dayDoneCount} / {day.tasks.length} पूर्ण
+                    {dayDoneCount} / {day.tasks.length} {t('पूर्ण', 'Done')}
                   </span>
                 </div>
                 <div>
@@ -79,12 +125,12 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 </div>
 
                 <div className="space-y-2 pt-1">
-                  {day.tasks.map((t) => {
-                    const checked = completedTaskIds.includes(t.id);
+                  {day.tasks.map((tk) => {
+                    const checked = completedTaskIds.includes(tk.id);
                     return (
                       <button
-                        key={t.id}
-                        onClick={() => onToggleTask(t.id)}
+                        key={tk.id}
+                        onClick={() => onToggleTask(tk.id)}
                         className={`w-full text-left rounded-xl border p-3 flex items-start gap-2.5 transition cursor-pointer ${
                           checked
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
@@ -97,11 +143,11 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                           <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                         )}
                         <div className="space-y-0.5">
-                          <div className="text-[11px] font-bold text-indigo-700">{t.timeBlock}</div>
+                          <div className="text-[11px] font-bold text-indigo-700">{tk.timeBlock}</div>
                           <div className={`text-xs sm:text-sm font-bold ${checked ? 'line-through opacity-75' : 'text-slate-900'}`}>
-                            {t.title}
+                            {tk.title}
                           </div>
-                          <div className="text-xs text-slate-600">{t.detail}</div>
+                          <div className="text-xs text-slate-600">{tk.detail}</div>
                         </div>
                       </button>
                     );
@@ -116,7 +162,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       {/* 15 Unit Mastery Tracker */}
       <section className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
         <h3 className="text-base sm:text-lg font-bold text-slate-900">
-          संपूर्ण पाठ्यक्रम मास्टरी ट्रैकर (सभी 15 इकाइयाँ)
+          {t('संपूर्ण पाठ्यक्रम मास्टरी ट्रैकर (सभी 15 इकाइयाँ)', 'Complete Syllabus Mastery Tracker (All 15 Units)')}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {WEIGHTAGE_MATRIX.map((u) => {
@@ -137,7 +183,10 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 <div>
                   <div className="text-xs font-bold text-slate-900">{u.unitName}</div>
                   <div className="text-[11px] text-slate-600 mt-0.5">
-                    संभावित भार: {u.predicted2026} प्रश्न ({u.marks2026} अंक)
+                    {t(
+                      `संभावित भार: ${u.predicted2026} प्रश्न (${u.marks2026} अंक)`,
+                      `Predicted Weight: ${u.predicted2026} Qs (${u.marks2026} Marks)`
+                    )}
                   </div>
                 </div>
               </button>
